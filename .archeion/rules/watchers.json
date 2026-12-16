@@ -698,7 +698,7 @@
   },
   {
     "id": "watch.fixed-constants",
-    "statement": "The watch constants are fixed and internal: one view in flight, 512 values per part, 5 s of grace, 1,000 keys for the warning, and for a pool's hub, 100 ms to wait for a member and 5 s before its keys leave the union. There is no `KernelConfig.bus` setting for them.",
+    "statement": "The watch constants are fixed and internal: one view in flight, 512 values per part, 5 s of grace, 1,000 keys for the warning, 16 ms after a view's `seen` within which the next view is a burst (or one commit interval if that is shorter), and for a pool's hub, 100 ms to wait for a member and 5 s before its keys leave the union. There is no `KernelConfig.bus` setting for them.",
     "status": "active",
     "experimental": true,
     "code": ["packages/bus/src/broker/watch.ts", "packages/protocol/src/topics/watches.ts"],
@@ -744,6 +744,19 @@
         "date": "2026-12-07",
         "ref": "#622",
         "why": "`MEMBER_DEADLINE_MS` and `LEAVE_GRACE_MS` in the shared watch code."
+      },
+      {
+        "type": "amended",
+        "date": "2026-12-16",
+        "ref": "adr/0023#in-the-bus-worker",
+        "why": "The burst rule gains a 16 ms window after a view's `seen`, fixed like the others until a measurement asks for a setting (point 22).",
+        "prev": "The watch constants are fixed and internal: one view in flight, 512 values per part, 5 s of grace, 1,000 keys for the warning, and for a pool's hub, 100 ms to wait for a member and 5 s before its keys leave the union. There is no `KernelConfig.bus` setting for them."
+      },
+      {
+        "type": "built",
+        "date": "2026-12-16",
+        "ref": "#719",
+        "why": "`FRAME_MS` in the shared watch code."
       }
     ]
   },
@@ -803,7 +816,7 @@
   },
   {
     "id": "watch.burst-rule",
-    "statement": "A view that arrives less than one commit interval after the previous one gets its `seen` at once; any other view's `seen` rides on the next `commits`, or on a `commits` of its own when none goes out within one interval.",
+    "statement": "A view that arrives less than one commit interval after the previous one, or within 16 ms of the previous view's `seen` going out (or one commit interval if that is shorter), gets its `seen` at once; any other view's `seen` rides on the next `commits`, or on a `commits` of its own when none goes out within one interval.",
     "status": "active",
     "experimental": true,
     "knob": "`KernelConfig.bus.commitIntervalMs`",
@@ -836,6 +849,19 @@
         "date": "2026-12-04",
         "ref": "v0.2.0",
         "why": "First released in 0.2.0."
+      },
+      {
+        "type": "amended",
+        "date": "2026-12-16",
+        "ref": "adr/0023#when-seen-is-sent",
+        "why": "A burst whose second view came one commit interval or more after its first stayed at about one view per interval to its end, and on a port that only watches it always did.",
+        "prev": "A view that arrives less than one commit interval after the previous one gets its `seen` at once; any other view's `seen` rides on the next `commits`, or on a `commits` of its own when none goes out within one interval."
+      },
+      {
+        "type": "built",
+        "date": "2026-12-16",
+        "ref": "#719",
+        "why": "The shared watch code also counts a view within 16 ms of the topic's last `seen` as a burst."
       }
     ]
   },
@@ -865,8 +891,15 @@
         "date": "2026-12-16",
         "ref": "adr/0023#pools-and-wake-amended-2026-12-07",
         "why": "Point 39's \"about 10 views a second\" for a headless member beside a skipped one was this stuck burst, not the deadline, so that member also gets one view per settled `onView`."
+      },
+      {
+        "type": "built",
+        "date": "2026-12-16",
+        "ref": "#719",
+        "why": "The shared watch code notes when each topic's `seen` goes out, so the host's connection, own workers and a pool's hub all get it."
       }
-    ]
+    ],
+    "code": ["packages/protocol/src/topics/watches.ts"]
   },
   {
     "id": "watch.reattach-have",

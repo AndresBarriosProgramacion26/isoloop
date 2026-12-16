@@ -4300,9 +4300,9 @@ Reading the current value per key, beside a stream. Prefix `watch`.
 | `watch.one-view-in-flight` | At most one view is in flight per watch: the bus sends the next only after the `seen` for the last. | `1 view in flight` | active, experimental | since `0.2.0` |
 | `watch.snapshot-parts` | A watch's first view carries every key it asked for, in parts of at most 512 values sent back to back; every part but the last carries `more`, and `onView` runs once after the last. | `512 values per part` | active, experimental | since `0.2.0` |
 | `watch.snapshot-grace` | The bus drops a topic's snapshot map 5 s after its last watch leaves, or, while a suspended isolate had a watch on the topic, 5 s after the last such isolate wakes or stops, so a remount or a reattach within that time doesn't read the log again. | `5 s` | active, experimental | since `0.2.0` |
-| `watch.fixed-constants` | The watch constants are fixed and internal: one view in flight, 512 values per part, 5 s of grace, 1,000 keys for the warning, and for a pool's hub, 100 ms to wait for a member and 5 s before its keys leave the union. There is no `KernelConfig.bus` setting for them. |  | active, experimental | since `0.2.0` |
+| `watch.fixed-constants` | The watch constants are fixed and internal: one view in flight, 512 values per part, 5 s of grace, 1,000 keys for the warning, 16 ms after a view's `seen` within which the next view is a burst (or one commit interval if that is shorter), and for a pool's hub, 100 ms to wait for a member and 5 s before its keys leave the union. There is no `KernelConfig.bus` setting for them. |  | active, experimental | since `0.2.0` |
 | `watch.settled` | A view is settled when its consumer is done with it: when `onView` returns or its promise settles, or for `useWatch` on the next animation frame after the render commits (16 ms later on a thread with no frame clock). A view several local watches share is settled when all of them are. |  | active, experimental | since `0.2.0` |
-| `watch.burst-rule` | A view that arrives less than one commit interval after the previous one gets its `seen` at once; any other view's `seen` rides on the next `commits`, or on a `commits` of its own when none goes out within one interval. |  | active, experimental | since `0.2.0` |
+| `watch.burst-rule` | A view that arrives less than one commit interval after the previous one, or within 16 ms of the previous view's `seen` going out (or one commit interval if that is shorter), gets its `seen` at once; any other view's `seen` rides on the next `commits`, or on a `commits` of its own when none goes out within one interval. |  | active, experimental | since `0.2.0` |
 | `watch.burst-after-seen` | A view that arrives within 16 ms of the previous view's `seen` going out, or within one commit interval if that is shorter, is a burst too, and gets its `seen` at once. The 16 ms is fixed and internal. | `16 ms` | decided, experimental | target `0.3.0` |
 | `watch.reattach-have` | After a bus restart, isolates and the host send `watch` again with the versions they hold, and the new bus sends only the keys that differ and clears the rest. For a memory topic it ignores those versions and sends a full snapshot, which resets the view. |  | active, experimental | since `0.2.0` |
 | `watch.wake-from-scratch` | A woken isolate watches from scratch and gets a full snapshot, which the bus builds from the topic's kept snapshot map rather than the whole retained log. A bus restart starts with no map, so the first wake after one still reads the retained log once. A changed key on a watched topic wakes a suspended headless isolate, as a subscription does; a watch with `keys` wakes it only for those keys. |  | active, experimental | since `0.2.0` |
@@ -4598,7 +4598,7 @@ History:
 
 - **Code:** `packages/bus/src/broker/watch.ts`, `packages/protocol/src/topics/watches.ts`
 - **Related:** `watch.one-view-in-flight`, `watch.snapshot-parts`, `watch.snapshot-grace`, `watch.wide-watch-warning`, `watch.pool-deadline`, `watch.pool-join-leave`, `watch.burst-after-seen`
-- **Why:** W2 adds two constants for a pool's hub: the deadline for a slow member and the grace after a member leaves (points 38 and 39).
+- **Why:** The burst rule gains a 16 ms window after a view's `seen`, fixed like the others until a measurement asks for a setting (point 22).
 
 History:
 
@@ -4607,6 +4607,8 @@ History:
 - 2026-12-04 · shipped · [v0.2.0](https://github.com/isoloop/isoloop/releases/tag/v0.2.0) · First released in 0.2.0.
 - 2026-12-07 · amended · [ADR 0023 · In the bus worker](../../docs/adr/0023-watchers.md#in-the-bus-worker) · W2 adds two constants for a pool's hub: the deadline for a slow member and the grace after a member leaves (points 38 and 39). Before: The watch constants are fixed and internal: one view in flight, 512 values per part, 5 s of grace and 1,000 keys for the warning. There is no `KernelConfig.bus` setting for them.
 - 2026-12-07 · built · [#622](https://github.com/isoloop/isoloop/issues/622) · `MEMBER_DEADLINE_MS` and `LEAVE_GRACE_MS` in the shared watch code.
+- 2026-12-16 · amended · [ADR 0023 · In the bus worker](../../docs/adr/0023-watchers.md#in-the-bus-worker) · The burst rule gains a 16 ms window after a view's `seen`, fixed like the others until a measurement asks for a setting (point 22). Before: The watch constants are fixed and internal: one view in flight, 512 values per part, 5 s of grace, 1,000 keys for the warning, and for a pool's hub, 100 ms to wait for a member and 5 s before its keys leave the union. There is no `KernelConfig.bus` setting for them.
+- 2026-12-16 · built · [#719](https://github.com/isoloop/isoloop/issues/719) · `FRAME_MS` in the shared watch code.
 
 ### `watch.settled`
 
@@ -4628,7 +4630,7 @@ History:
 - **Change it:** `KernelConfig.bus.commitIntervalMs`
 - **Code:** `packages/protocol/src/topics/watches.ts`
 - **Related:** `watch.one-view-in-flight`, `watch.no-seen-message`, `watch.burst-after-seen`
-- **Why:** A port with watches and no subscriptions sent no `commits`, so its watch stalled after the first view.
+- **Why:** A burst whose second view came one commit interval or more after its first stayed at about one view per interval to its end, and on a port that only watches it always did.
 
 History:
 
@@ -4636,9 +4638,12 @@ History:
 - 2026-11-27 · amended · [ADR 0023 · When seen is sent](../../docs/adr/0023-watchers.md#when-seen-is-sent) · A port with watches and no subscriptions sent no `commits`, so its watch stalled after the first view. Before: Any other view gets its `seen` in the next `commits` the client sends.
 - 2026-11-27 · built · [#478](https://github.com/isoloop/isoloop/issues/478) · ctx.bus.watch, the current value per key.
 - 2026-12-04 · shipped · [v0.2.0](https://github.com/isoloop/isoloop/releases/tag/v0.2.0) · First released in 0.2.0.
+- 2026-12-16 · amended · [ADR 0023 · When seen is sent](../../docs/adr/0023-watchers.md#when-seen-is-sent) · A burst whose second view came one commit interval or more after its first stayed at about one view per interval to its end, and on a port that only watches it always did. Before: A view that arrives less than one commit interval after the previous one gets its `seen` at once; any other view's `seen` rides on the next `commits`, or on a `commits` of its own when none goes out within one interval.
+- 2026-12-16 · built · [#719](https://github.com/isoloop/isoloop/issues/719) · The shared watch code also counts a view within 16 ms of the topic's last `seen` as a burst.
 
 ### `watch.burst-after-seen`
 
+- **Code:** `packages/protocol/src/topics/watches.ts`
 - **Related:** `watch.burst-rule`, `watch.fixed-constants`, `watch.one-view-in-flight`, `watch.pool-deadline`
 - **Why:** Point 39's "about 10 views a second" for a headless member beside a skipped one was this stuck burst, not the deadline, so that member also gets one view per settled `onView`.
 
@@ -4646,6 +4651,7 @@ History:
 
 - 2026-12-16 · decided · [ADR 0023 · When seen is sent](../../docs/adr/0023-watchers.md#when-seen-is-sent) · A burst whose second view came one commit interval or more after its first stayed at about one view per interval to its end, and on a port that only watches it always did.
 - 2026-12-16 · decided · [ADR 0023 · Pools and wake (amended 2026-12-07)](../../docs/adr/0023-watchers.md#pools-and-wake-amended-2026-12-07) · Point 39's "about 10 views a second" for a headless member beside a skipped one was this stuck burst, not the deadline, so that member also gets one view per settled `onView`.
+- 2026-12-16 · built · [#719](https://github.com/isoloop/isoloop/issues/719) · The shared watch code notes when each topic's `seen` goes out, so the host's connection, own workers and a pool's hub all get it.
 
 ### `watch.reattach-have`
 
