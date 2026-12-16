@@ -54,7 +54,9 @@ function Fields(props: { r: InspectRecord }): JSX.Element {
           </div>
         ))}
       </dl>
-      {r.truncated ? <p class="dt-rec-note">The value is cut to a 2 KB preview.</p> : null}
+      {r.truncated ? (
+        <p class="dt-rec-note">The value is cut to a 2,048-character preview.</p>
+      ) : null}
     </>
   );
 }

@@ -5,7 +5,8 @@
  * host reopens it after a bus restart, so the messages carry on. The tap sends
  * at most `MAX_PER_SEC` records a second; the header counts the records it
  * left out since the tab was opened (ADR 0020, decision 6, amended
- * 2026-11-19). Values arrive as 2 KB previews with their full size.
+ * 2026-11-19). Values arrive as previews of at most 2,048 characters with
+ * their full size; the row shows only the first 240 characters.
  */
 import { useIsolate } from '@isoloop/preact';
 import type { InspectRecord } from '@isoloop/protocol';

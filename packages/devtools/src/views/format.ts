@@ -1,6 +1,6 @@
 /*
- * Record values in the messages: a value arrives as JSON-like text, at most 2 KB.
- * `pretty` indents it when it is whole JSON (a preview cut at 2 KB isn't, and
+ * Record values in the messages: a value arrives as JSON-like text, at most 2,048 characters.
+ * `pretty` indents it when it is whole JSON (a preview cut at that limit isn't, and
  * stays as it came); `highlight` splits the text into plain and coloured parts.
  */
 import type { TopicWatchMetrics } from '@isoloop/protocol';
