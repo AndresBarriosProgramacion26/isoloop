@@ -210,7 +210,7 @@ export const INSPECT_COALESCE_MS = 1_000;
 export const INSPECT_MEMORY_MS = 5_000;
 
 /**
- * One record from a tap or a read: its value cut to a 2 KB preview, with its
+ * One record from a tap or a read: its value cut to a preview of at most 2,048 UTF-16 code units, with its
  * full size.
  * @experimental
  */
